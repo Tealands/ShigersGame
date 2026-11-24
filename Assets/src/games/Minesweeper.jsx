@@ -198,8 +198,11 @@ function act(game, row, col, action, flagColorId) {
   if (!board.initialized) initialize(game, row, col);
   if (cell.state === 'closed') {
     if (cell.mine) {
+      cell.mine = false;
       cell.state = 'opened';
       cell.exploded = true;
+      cell.flagColor = null;
+      cell.allyDanger = false;
       board.hits++;
       board.totalMines = Math.max(0, board.totalMines - 1);
       hit = true;
@@ -231,7 +234,7 @@ function viewState(game, message) {
       opened,
       flagged: cell.state === 'flagged',
       flagColor: cell.flagColor,
-      mine: cell.playable && cell.mine && (opened || board.safeCellsToOpen === 0),
+      mine: cell.playable && cell.mine && !cell.exploded && (opened || board.safeCellsToOpen === 0),
       removed: cell.removed,
       exploded: cell.exploded,
       allyDanger: cell.playable && cell.allyDanger && cell.state === 'closed',
@@ -584,7 +587,7 @@ export default function Minesweeper() {
                     ariaLabel += '、地雷撤去済み';
                     disabled = true;
                   } else if (cell.exploded) {
-                    classes.push('opened', 'mine');
+                    classes.push('opened', 'exploded');
                     content = '💥';
                     ariaLabel += '、爆発済み';
                     disabled = true;

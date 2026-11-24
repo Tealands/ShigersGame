@@ -104,6 +104,7 @@ a { color: inherit; text-decoration: none; }
 .inventory { display: grid; gap: 7px; padding: 11px 0; color: #bdc7d3; font-size: 11px; }
 .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 12px; margin-top: 10px; border-top: 1px solid #263344; color: #aab7c7; font-size: 11px; }
 .setting-row input[type=number] { width: 60px; padding: 5px; border: 1px solid #39485a; border-radius: 7px; color: white; background: #0b1421; text-align: center; }
+.setting-row select { min-width: 92px; padding: 6px 8px; border: 1px solid #39485a; border-radius: 7px; color: white; background: #0b1421; text-align: center; }
 .capture-counts { display: grid; gap: 8px; margin-top: 13px; color: #bbc5d2; font-size: 12px; }.capture-counts b { float: right; color: var(--game-accent); }
 .sudoku-content { width: min(620px,calc(100% - 28px)); margin: auto; padding: 28px 0; }
 .sudoku-card { padding: clamp(14px,4vw,28px); border: 1px solid #ffffff2c; border-radius: 18px; background: #111525c9; box-shadow: 0 20px 50px #0005; }
@@ -157,6 +158,7 @@ a { color: inherit; text-decoration: none; }
 .mine-cell.wall { background: #202631; }
 .mine-cell.opened { background: #d1d5db; color: #111; }
 .mine-cell.mine { background: #ef4444; }
+.mine-cell.exploded { background: #7f1d1d; color: #fee2e2; }
 .mine-cell.removed { background: #166534; color: #fff; }
 .mine-cell.flag-red { color: #f87171; }.mine-cell.flag-blue { color: #60a5fa; }.mine-cell.flag-yellow { color: #facc15; }.mine-cell.flag-green { color: #4ade80; }
 .mine-cell.ally-danger { background: #7f1d1d; color: #fee2e2; }

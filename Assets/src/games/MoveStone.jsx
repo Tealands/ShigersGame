@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import GameLayout from '../components/GameLayout.jsx';
 import GomokuBoard from '../components/GomokuBoard.jsx';
 import { playStoneSound } from '../components/playStoneSound.js';
@@ -22,6 +22,8 @@ function isGameSnapshot(value, size) {
     && Number.isInteger(value.moves)
     && value.moves >= 0
     && value.moves <= 1
+    && (value.limit === undefined || value.limit === null
+      || (Number.isInteger(value.limit) && value.limit >= 5 && value.limit <= 30))
     && value.captures
     && Number.isInteger(value.captures[1])
     && value.captures[1] >= 0
@@ -104,6 +106,8 @@ export default function MoveStone() {
   const [turn, setTurn] = useState(() => saved?.turn ?? 1);
   const [moveMode, setMoveMode] = useState(() => saved?.moveMode ?? false);
   const [moves, setMoves] = useState(() => saved?.moves ?? 0);
+  const [limit, setLimit] = useState(() => saved && Object.hasOwn(saved, 'limit') ? saved.limit : 15);
+  const [limitDraft, setLimitDraft] = useState(() => saved && Object.hasOwn(saved, 'limit') ? saved.limit : 15);
   const [captures, setCaptures] = useState(() => saved ? { ...saved.captures } : { 1: 0, 2: 0 });
   const [passStreak, setPassStreak] = useState(() => saved?.passStreak ?? 0);
   const [finished, setFinished] = useState(() => saved?.finished ?? false);
@@ -112,23 +116,31 @@ export default function MoveStone() {
   const [history, setHistory] = useState([]);
   const [recovery, setRecovery] = useState(() => initialSave.recovery);
   const [storageError, setStorageError] = useState('');
+  const [rules, setRules] = useState(false);
+  const counts = useMemo(() => ({
+    1: board.flat().filter(stone => stone === 1).length,
+    2: board.flat().filter(stone => stone === 2).length,
+  }), [board]);
   const [message, setMessage] = useState(() => initialSave.error
-    || (saved ? '保存した盤面を復元しました。' : '空き交点に置くか、移動モードで石を動かします。'));
+    || (saved ? '保存した盤面を復元しました。'
+      : '空き交点に置くか、石数上限に達した後に移動します。無制限モードも選択できます。'));
 
   const gameSnapshot = () => ({
     board: cloneBoard(board),
     turn,
     moveMode,
     moves,
+    limit,
+    limitDraft,
     captures: { ...captures },
     passStreak,
     finished,
     winner,
   });
   const snapshot = () => setHistory(items => [...items, gameSnapshot()]);
-  const switchTurn = () => {
+  const switchTurn = (nextMoveMode = false) => {
     setTurn(current => 3 - current);
-    setMoveMode(false);
+    setMoveMode(nextMoveMode);
     setMoves(0);
     setSelected(null);
   };
@@ -140,11 +152,18 @@ export default function MoveStone() {
     } catch {
       setStorageError('盤面を保存できませんでした。ブラウザーのストレージ設定をご確認ください。');
     }
-  }, [board, turn, moveMode, moves, captures, passStreak, finished, winner, recovery, size]);
+  }, [board, turn, moveMode, moves, limit, limitDraft, captures, passStreak, finished, winner, recovery, size]);
 
   const clickCell = (r, c) => {
     if (finished) return;
     if (!moveMode) {
+      if (limit !== null && counts[turn] >= limit) {
+        setMoveMode(true);
+        setMoves(0);
+        setSelected(null);
+        setMessage(`石の上限（${limit}個）に達しました。自分の石を選んで移動してください。`);
+        return;
+      }
       if (board[r][c]) {
         setMessage('そこには置けません。');
         return;
@@ -159,7 +178,10 @@ export default function MoveStone() {
         setCaptures(current => ({ ...current, [turn]: current[turn] + result.captured }));
       }
       setPassStreak(0);
-      switchTurn();
+      const nextTurn = 3 - turn;
+      const nextMoveMode = limit !== null
+        && result.board.flat().filter(stone => stone === nextTurn).length >= limit;
+      switchTurn(nextMoveMode);
       setMessage(result.captured
         ? `${turn === 1 ? '黒' : '白'}が相手の石を${result.captured}個取りました。`
         : '石を配置しました。');
@@ -187,7 +209,10 @@ export default function MoveStone() {
     setPassStreak(0);
     setSelected(null);
     if (moves + 1 >= 2) {
-      switchTurn();
+      const nextTurn = 3 - turn;
+      const nextMoveMode = limit !== null
+        && result.board.flat().filter(stone => stone === nextTurn).length >= limit;
+      switchTurn(nextMoveMode);
       setMessage(result.captured
         ? `石を移動し、相手の石を${result.captured}個取って手番を交代しました。`
         : '石を移動し、手番を交代しました。');
@@ -221,7 +246,7 @@ export default function MoveStone() {
     }
     setPassStreak(1);
     setMessage(`${turn === 1 ? '黒' : '白'}がパスしました。`);
-    switchTurn();
+    switchTurn(limit !== null && counts[3 - turn] >= limit);
   };
 
   const resign = () => {
@@ -240,6 +265,10 @@ export default function MoveStone() {
     setTurn(previous.turn);
     setMoveMode(previous.moveMode);
     setMoves(previous.moves);
+    setLimit(Object.hasOwn(previous, 'limit') ? previous.limit : 15);
+    setLimitDraft(previous.limitDraft !== undefined
+      ? previous.limitDraft
+      : (Object.hasOwn(previous, 'limit') ? previous.limit : 15));
     setCaptures(previous.captures);
     setPassStreak(previous.passStreak);
     setFinished(previous.finished);
@@ -261,6 +290,8 @@ export default function MoveStone() {
     if (hasProgress) setRecovery(current);
     setBoard(emptyBoard(size));
     setTurn(1);
+    setLimit(limit);
+    setLimitDraft(limit);
     setCaptures({ 1: 0, 2: 0 });
     setPassStreak(0);
     setFinished(false);
@@ -279,6 +310,10 @@ export default function MoveStone() {
     setTurn(recovery.turn);
     setMoveMode(recovery.moveMode);
     setMoves(recovery.moves);
+    setLimit(Object.hasOwn(recovery, 'limit') ? recovery.limit : 15);
+    setLimitDraft(recovery.limitDraft !== undefined
+      ? recovery.limitDraft
+      : (Object.hasOwn(recovery, 'limit') ? recovery.limit : 15));
     setCaptures({ ...recovery.captures });
     setPassStreak(recovery.passStreak);
     setFinished(recovery.finished);
@@ -293,6 +328,10 @@ export default function MoveStone() {
     setTurn(imported.turn);
     setMoveMode(imported.moveMode);
     setMoves(imported.moves);
+    setLimit(Object.hasOwn(imported, 'limit') ? imported.limit : 15);
+    setLimitDraft(imported.limitDraft !== undefined
+      ? imported.limitDraft
+      : (Object.hasOwn(imported, 'limit') ? imported.limit : 15));
     setCaptures({ ...imported.captures });
     setPassStreak(imported.passStreak);
     setFinished(imported.finished);
@@ -306,7 +345,48 @@ export default function MoveStone() {
     <main className="moves-layout">
       <aside className="game-sidebar">
         <section className="game-panel">
-          <p className="eyebrow">対局状況</p>
+          <h2>対局設定</h2>
+          <label className="setting-row">
+            <span>各プレイヤーの石の上限</span>
+            <select
+              value={limit === null ? 'unlimited' : limitDraft}
+              onChange={event => {
+                const nextLimit = event.target.value === 'unlimited'
+                  ? null
+                  : Number(event.target.value);
+                if (nextLimit !== limit) {
+                  setRecovery(gameSnapshot());
+                  setBoard(emptyBoard(size));
+                  setTurn(1);
+                  setCaptures({ 1: 0, 2: 0 });
+                  setPassStreak(0);
+                  setFinished(false);
+                  setWinner(0);
+                  setHistory([]);
+                  setMoveMode(false);
+                  setMessage(nextLimit === null
+                    ? '無制限モードに変更し、新しい対局を開始しました。'
+                    : `石の上限を${nextLimit}個に変更し、新しい対局を開始しました。`);
+                }
+                setLimit(nextLimit);
+                setLimitDraft(nextLimit);
+                setMoveMode(nextLimit !== null && counts[turn] >= nextLimit);
+                setMoves(0);
+                setSelected(null);
+              }}
+            >
+              {[5, 10, 15, 20, 30].map(value => (
+                <option key={value} value={value}>{value}個</option>
+              ))}
+              <option value="unlimited">無制限</option>
+            </select>
+          </label>
+        </section>
+        <section className="game-panel">
+          <div className="panel-heading">
+            <strong>{finished ? '対局終了' : turn === 1 ? '黒番（先手）' : '白番（後手）'}</strong>
+            <span className="badge">{moveMode ? '移動' : '配置'}</span>
+          </div>
           <div className="moves-turn">
             {!finished && <i className={`turn-disc ${turn === 1 ? 'black' : 'white'}`} />}
             {finished
@@ -319,10 +399,27 @@ export default function MoveStone() {
           </div>
           <p className="moves-message">{message}</p>
           {storageError && <p className="help-text" role="alert">{storageError}</p>}
+          <div className="inventory">
+            <span>⚫ 黒 {counts[1]}{limit === null ? '個（無制限）' : `/${limit} (${Math.max(0, limit - counts[1])}個未配置)`}</span>
+            <span>⚪ 白 {counts[2]}{limit === null ? '個（無制限）' : `/${limit} (${Math.max(0, limit - counts[2])}個未配置)`}</span>
+          </div>
           <div className="button-column">
-            <button className={`game-button primary ${moveMode ? 'active' : ''}`} disabled={finished} onClick={toggleMove}>
-              {moveMode ? '通常モードへ' : '石の移動モード'}
-            </button>
+            <div className="button-row">
+              <button
+                className={`game-button ${!moveMode ? 'active' : ''}`}
+                disabled={finished || (limit !== null && counts[turn] >= limit)}
+                onClick={() => { setMoveMode(false); setMoves(0); setSelected(null); }}
+              >
+                石を置く
+              </button>
+              <button
+                className={`game-button ${moveMode ? 'active' : ''}`}
+                disabled={finished || !counts[turn]}
+                onClick={toggleMove}
+              >
+                石を移動
+              </button>
+            </div>
             <div className="button-row">
               <button className="game-button" disabled={!history.length} onClick={undo}>1手戻す</button>
               <button className="game-button" onClick={pass} disabled={finished}>パス</button>
@@ -331,6 +428,7 @@ export default function MoveStone() {
               <button className="game-button" onClick={resign} disabled={finished}>投了</button>
               <button className="game-button" onClick={newGame}>新しい対局</button>
             </div>
+            <button className="game-button" onClick={() => setRules(true)}>ルール</button>
             <button className="game-button" onClick={restore} disabled={!recovery}>保存した盤面を復元</button>
           </div>
           <BoardSaveControls
@@ -352,5 +450,15 @@ export default function MoveStone() {
         <p className="board-caption">{size} × {size} · {finished ? '対局終了' : moveMode ? '移動モード' : '配置モード'}</p>
       </section>
     </main>
+    {rules && (
+      <div className="game-modal">
+        <div>
+          <button type="button" className="modal-close" onClick={() => setRules(false)}>×</button>
+          <h2>移碁のルール</h2>
+          <p>石数上限モードでは、各プレイヤーは設定した石数まで盤面に配置し、上限に達したら移動モードになります。無制限モードでは石数の上限がなく、石を置いたまま手動で移動モードを選べます。手番ごとに最大2回移動できます。</p>
+          <button type="button" className="game-button primary" onClick={() => setRules(false)}>OK</button>
+        </div>
+      </div>
+    )}
   </GameLayout>;
 }
