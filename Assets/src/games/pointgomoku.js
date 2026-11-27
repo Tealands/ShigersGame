@@ -83,27 +83,75 @@ export function evaluateGomokuBoard(board, player) {
   return score;
 }
 
+function countActiveThreeDirections(board, player) {
+  const directions = new Set();
+  for (let r = 0; r < board.length; r++) for (let c = 0; c < board[r].length; c++) {
+    for (const [dr, dc] of [[0, 1], [1, 0], [1, 1], [1, -1]]) {
+      const endR = r + dr * 5;
+      const endC = c + dc * 5;
+      if (endR < 0 || endR >= board.length || endC < 0 || endC >= board[r].length) continue;
+      if (board[r][c] !== 0 || board[endR][endC] !== 0) continue;
+      let stones = 0;
+      let empty = 0;
+      let blocked = false;
+      for (let offset = 1; offset <= 4; offset++) {
+        const cell = board[r + dr * offset][c + dc * offset];
+        if (cell === 3 - player) blocked = true;
+        else if (cell === player) stones++;
+        else empty++;
+      }
+      if (!blocked && stones === 3 && empty === 1) directions.add(`${dr},${dc}`);
+    }
+  }
+  return directions.size;
+}
+
+function createsOpponentFork(board, player) {
+  const opponent = 3 - player;
+  for (let r = 0; r < board.length; r++) for (let c = 0; c < board[r].length; c++) {
+    if (board[r][c]) continue;
+    board[r][c] = opponent;
+    const wins = hasFive(board, r, c, opponent);
+    const threes = wins ? 0 : countActiveThreeDirections(board, opponent);
+    const fork = !wins && (threes >= 2 || (threes > 0 && countWinningMoves(board, opponent) > 0));
+    board[r][c] = 0;
+    if (fork) return true;
+  }
+  return false;
+}
+
 export function bestGomokuMove(board, player = 2) {
   const opponent = player === 1 ? 2 : 1;
   const candidates = [];
+  const currentActiveThrees = countActiveThreeThreats(board, player);
   for (let r = 0; r < board.length; r++) for (let c = 0; c < board.length; c++) {
     if (board[r][c]) continue;
     board[r][c] = player;
     if (hasFive(board, r, c, player)) { board[r][c] = 0; return { r, c }; }
     const positionScore = evaluateGomokuBoard(board, player);
+    const ownActiveThrees = countActiveThreeThreats(board, player);
+    const opponentWins = countWinningMoves(board, opponent);
+    const opponentActiveThrees = countActiveThreeThreats(board, opponent);
     board[r][c] = 0;
     const center = (board.length - 1) / 2;
     candidates.push({
       r,
       c,
-      opponentWins: countWinningMoves(board, opponent),
-      opponentActiveThrees: countActiveThreeThreats(board, opponent),
+      opponentWins,
+      opponentActiveThrees,
+      createsActiveThree: ownActiveThrees > currentActiveThrees,
       score: positionScore + board.length - Math.abs(r - center) - Math.abs(c - center),
     });
   }
   candidates.sort((a, b) => a.opponentWins - b.opponentWins
     || a.opponentActiveThrees - b.opponentActiveThrees
     || b.score - a.score);
+  for (const candidate of candidates) {
+    if (!candidate.createsActiveThree) return { r: candidate.r, c: candidate.c };
+    const nextBoard = board.map(row => [...row]);
+    nextBoard[candidate.r][candidate.c] = player;
+    if (!createsOpponentFork(nextBoard, player)) return { r: candidate.r, c: candidate.c };
+  }
   return candidates.length ? { r: candidates[0].r, c: candidates[0].c } : null;
 }
 
